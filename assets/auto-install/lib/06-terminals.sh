@@ -16,9 +16,10 @@ readonly _ZES_MOD_TERMINALS_LOADED=1
 readonly _ZES_SELECTABLE_TERMINALS="kitty alacritty wezterm foot konsole iterm2 ghostty vscode windows-terminal"
 
 # Parse a comma-separated list into TERMINALS_REQUESTED. Unknown names are an
-# error; duplicates are dropped; order is kept.
+# error; duplicates are dropped; order is kept. The optional second argument
+# names where the list came from, for error messages.
 _zes_parse_terminals_list() {
-    local raw="$1" item existing
+    local raw="$1" origin="${2:---terminals}" item existing
     local -a items=()
 
     TERMINALS_REQUESTED=()
@@ -33,7 +34,7 @@ _zes_parse_terminals_list() {
 
         # A name with a space would match two neighbours in the list.
         if [[ "$item" == *" "* || " $_ZES_SELECTABLE_TERMINALS " != *" $item "* ]]; then
-            print_error "Unknown terminal: $item"
+            print_error "Unknown terminal: $item (from $origin)"
             echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, }"
             TERMINALS_REQUESTED=()
             return 1
@@ -46,7 +47,7 @@ _zes_parse_terminals_list() {
     done
 
     if [[ ${#TERMINALS_REQUESTED[@]} -eq 0 ]]; then
-        print_error "--terminals requires at least one terminal"
+        print_error "$origin requires at least one terminal"
         echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, }"
         return 1
     fi
@@ -58,7 +59,7 @@ _zes_parse_terminals_list() {
 _zes_load_terminals_from_env() {
     [[ ${#TERMINALS_REQUESTED[@]} -gt 0 ]] && return 0
     [[ -z "${ZES_TERMINALS:-}" ]] && return 0
-    _zes_parse_terminals_list "$ZES_TERMINALS"
+    _zes_parse_terminals_list "$ZES_TERMINALS" ZES_TERMINALS
 }
 
 _zes_call_terminal_handler() {
@@ -114,6 +115,7 @@ _zes_configure_terminal_for_os() {
     foot)
         if [[ "$DETECTED_OS" == "macos" ]]; then
             print_info "Foot is Linux-only; skipping on macOS."
+            _ZES_TERMINAL_SKIPPED=1
             return 0
         fi
         _zes_call_terminal_handler configure_foot
@@ -121,6 +123,7 @@ _zes_configure_terminal_for_os() {
     konsole)
         if [[ "$DETECTED_OS" != "linux" ]]; then
             print_info "Konsole profile configuration is supported on native Linux only; skipping."
+            _ZES_TERMINAL_SKIPPED=1
             return 0
         fi
         if ! _zes_call_terminal_handler configure_konsole; then
@@ -140,6 +143,7 @@ _zes_configure_terminal_for_os() {
             _zes_call_terminal_handler configure_iterm2_macos
         else
             print_info "iTerm2 configuration is only available on macOS."
+            _ZES_TERMINAL_SKIPPED=1
         fi
         ;;
     vscode)
@@ -148,6 +152,7 @@ _zes_configure_terminal_for_os() {
     windows-terminal)
         if [[ "$DETECTED_OS" != "wsl" ]]; then
             print_info "Windows Terminal configuration is only available on WSL; skipping."
+            _ZES_TERMINAL_SKIPPED=1
             return 0
         fi
         _zes_call_terminal_handler configure_windows_terminal
@@ -171,9 +176,13 @@ configure_terminals() {
         local -a failed_terminals=()
         print_info "Configuring the requested terminals: ${TERMINALS_REQUESTED[*]}"
         for requested in "${TERMINALS_REQUESTED[@]}"; do
-            _zes_record_selected_terminal "$requested"
+            _ZES_TERMINAL_SKIPPED=0
             if ! _zes_configure_terminal_for_os "$requested"; then
                 failed_terminals+=("$requested")
+            fi
+            # Verification must not expect a config for a skipped terminal.
+            if [[ $_ZES_TERMINAL_SKIPPED -eq 0 ]]; then
+                _zes_record_selected_terminal "$requested"
             fi
         done
         TERMINAL_CONFIG_FAILURES=${#failed_terminals[@]}

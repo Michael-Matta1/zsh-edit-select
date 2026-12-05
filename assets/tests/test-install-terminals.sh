@@ -6,8 +6,9 @@
 # or change, the machine it runs on.
 # Run: bash assets/tests/test-install-terminals.sh
 
+# No `set -u`: the installer does not run with it, and Bash before 4.4 treats
+# expanding one of its empty arrays as an unbound variable.
 # shellcheck disable=SC2034
-set -u
 
 TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 INSTALLER="$TEST_DIR/../auto-install/install.sh"
@@ -116,6 +117,7 @@ new_home
 run_installer --mode integrate --non-interactive --terminals bogus
 assert_eq "an invalid --terminals value exits 1" "1" "$RC"
 assert_contains "the CLI error names the value" "$OUT" "Unknown terminal: bogus"
+assert_contains "the CLI error names the flag" "$OUT" "(from --terminals)"
 assert_absent "an invalid flag writes no Kitty config" "$HOME/.config/kitty"
 assert_absent "an invalid flag writes no Ghostty config" "$HOME/.config/ghostty"
 
@@ -123,7 +125,13 @@ new_home
 ZES_TERMINALS=bogus run_installer --mode integrate --non-interactive
 assert_eq "an invalid ZES_TERMINALS value exits 1" "1" "$RC"
 assert_contains "the env error names the value" "$OUT" "Unknown terminal: bogus"
+assert_contains "the env error names the variable" "$OUT" "(from ZES_TERMINALS)"
 assert_absent "an invalid variable writes no Kitty config" "$HOME/.config/kitty"
+
+new_home
+ZES_TERMINALS=, run_installer --mode integrate --non-interactive
+assert_eq "a ZES_TERMINALS without names exits 1" "1" "$RC"
+assert_contains "the empty-list error names the variable" "$OUT" "ZES_TERMINALS requires at least one terminal"
 
 new_home
 run_installer --mode integrate --terminals --non-interactive
@@ -191,6 +199,11 @@ run_installer --mode integrate --non-interactive --terminals kitty
 assert_eq "a failed requested terminal exits 1" "1" "$RC"
 assert_contains "the mode reports the failure" "$OUT" "Terminal configuration mode failed."
 assert_not_contains "no success message precedes the failure" "$OUT" "Terminal configuration mode completed"
+assert_not_contains "a mode that ran is not reported as not run" "$OUT" "Failed to run mode"
+
+new_home
+run_stubbed "run_terminal_config_only() { return 1; }" --mode integrate --terminals kitty
+assert_contains "any other mode failure is still reported" "$OUT" "Failed to run mode: integrate"
 
 new_home
 break_kitty
@@ -233,6 +246,51 @@ TERMINALS_REQUESTED=(kitty)
 configure_terminals >/dev/null 2>&1
 assert_eq "a failure does not abort a full install" "0" "$?"
 TERMINALS_REQUESTED=()
+
+# ── Skipped terminals are not recorded for verification ────────────────────
+selected_for() { # os requested terminals
+    (
+        DETECTED_OS="$1"
+        shift
+        TERMINALS_REQUESTED=("$@")
+        configure_terminals >/dev/null 2>&1
+        echo "${TERMINALS_SELECTED_FOR_CONFIG[*]}"
+    )
+}
+
+new_home
+assert_eq "terminals that do not apply to Linux are not recorded" "ghostty" \
+    "$(selected_for linux iterm2 ghostty windows-terminal)"
+new_home
+assert_eq "terminals that do not apply to macOS are not recorded" "kitty" \
+    "$(selected_for macos foot konsole kitty windows-terminal)"
+new_home
+assert_eq "terminals that do not apply to WSL are not recorded" "" \
+    "$(selected_for wsl konsole iterm2)"
+new_home
+break_kitty
+assert_eq "a failed terminal is still recorded" "kitty ghostty" "$(selected_for linux kitty ghostty)"
+
+# ── Nothing detected: no manual step when terminals were listed ────────────
+# The stub is called by detect_terminals, not from this file.
+# shellcheck disable=SC2329
+manual_steps_without_terminals() { # requested terminals
+    (
+        TERMINALS_REQUESTED=("$@")
+        MANUAL_STEPS=()
+        DETECTED_OS="linux"
+        unset KITTY_WINDOW_ID ALACRITTY_WINDOW_ID ALACRITTY_LOG WEZTERM_EXECUTABLE \
+            TERM_PROGRAM VSCODE_INJECTION WSL_DISTRO_NAME WSL_INTEROP \
+            KONSOLE_VERSION KONSOLE_DBUS_SESSION
+        TERM=dumb
+        command_exists() { return 1; }
+        detect_terminals >/dev/null 2>&1
+        echo "${#MANUAL_STEPS[@]}"
+    )
+}
+
+assert_eq "a list needs no manual terminal step" "0" "$(manual_steps_without_terminals ghostty)"
+assert_eq "without a list the manual step stays" "1" "$(manual_steps_without_terminals)"
 
 # ── Full install: no Kitty offer for a list without kitty ──────────────────
 # The stubs are called by offer_kitty_installation, not from this file.

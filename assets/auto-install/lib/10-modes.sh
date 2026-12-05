@@ -565,7 +565,11 @@ main() {
             exit 1
         fi
         _zes_run_selected_mode "$normalized_mode" || {
-            print_error "Failed to run mode: $normalized_mode"
+            # integrate with a failed requested terminal did run and has
+            # already reported the failure.
+            if [[ "$normalized_mode" != "integrate" || $TERMINAL_CONFIG_FAILURES -eq 0 ]]; then
+                print_error "Failed to run mode: $normalized_mode"
+            fi
             exit 1
         }
         return

@@ -643,8 +643,11 @@ detect_terminals() {
 
     if [[ ${#DETECTED_TERMINALS[@]} -eq 0 ]]; then
         print_warning "No known terminal emulators detected"
-        print_info "Terminal configuration will need to be done manually"
-        MANUAL_STEPS+=("Configure your terminal emulator manually (see README.md)")
+        # An explicit terminal list does not depend on detection.
+        if [[ ${#TERMINALS_REQUESTED[@]} -eq 0 ]]; then
+            print_info "Terminal configuration will need to be done manually"
+            MANUAL_STEPS+=("Configure your terminal emulator manually (see README.md)")
+        fi
     else
         print_success "Detected ${#DETECTED_TERMINALS[@]} terminal(s)" "terminals"
     fi

@@ -61,6 +61,7 @@ CHOICE_RESULT=""             # Global variable for ask_choice results to avoid s
 # Explicit terminal selection (--terminals / ZES_TERMINALS); empty means "detect and ask"
 TERMINALS_REQUESTED=()
 TERMINAL_CONFIG_FAILURES=0   # Requested terminals whose handler failed (explicit list only)
+_ZES_TERMINAL_SKIPPED=0      # Set when the last terminal does not apply to this OS
 
 # Script timing
 SCRIPT_START_TIME=$(date +%s)
