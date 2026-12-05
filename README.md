@@ -444,15 +444,17 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Michael-Matta1/zsh-edit-sele
 **Example: Configure only specific terminals**
 
 `--terminals` takes a comma-separated list. Valid names: `kitty`, `alacritty`, `wezterm`, `foot`, `konsole`,
-`iterm2`, `ghostty`, `vscode`, `windows-terminal`. The listed terminals are configured whether or not they are
-detected. An unknown name stops the installer before anything is changed.
+`iterm2`, `ghostty`, `vscode`, `windows-terminal`. The listed terminals are processed whether or not they are
+detected; ones that do not apply to the OS are skipped. An unknown name stops the installer before any
+configuration is changed.
 
 ```bash
 bash install.sh --mode integrate --non-interactive --terminals ghostty,kitty
 ```
 
 The environment variable `ZES_TERMINALS` takes the same list; the flag wins. It is only read by the `full` and
-`integrate` modes. With a list, `--mode integrate` exits non-zero if a terminal fails.
+`integrate` modes. With a list, `--mode integrate` exits non-zero if a terminal's configuration step reports a
+failure.
 
 </details>
 

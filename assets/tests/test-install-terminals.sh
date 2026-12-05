@@ -208,6 +208,15 @@ TERMINAL_CONFIG_FAILURES=0
 configure_terminals >/dev/null 2>&1
 assert_eq "a terminal that does not apply to the OS is not a failure" "0" "$TERMINAL_CONFIG_FAILURES"
 
+for os in macos linux; do
+    new_home
+    DETECTED_OS="$os"
+    TERMINALS_REQUESTED=(windows-terminal)
+    TERMINAL_CONFIG_FAILURES=0
+    configure_terminals >/dev/null 2>&1
+    assert_eq "windows-terminal on $os is skipped, not failed" "0" "$TERMINAL_CONFIG_FAILURES"
+done
+
 new_home
 break_kitty
 DETECTED_OS="linux"

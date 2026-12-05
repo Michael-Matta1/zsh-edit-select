@@ -147,6 +147,10 @@ _zes_configure_terminal_for_os() {
         _zes_call_terminal_handler configure_vscode
         ;;
     windows-terminal)
+        if [[ "$DETECTED_OS" != "wsl" ]]; then
+            print_info "Windows Terminal configuration is only available on WSL; skipping."
+            return 0
+        fi
         _zes_call_terminal_handler configure_windows_terminal
         ;;
     *)

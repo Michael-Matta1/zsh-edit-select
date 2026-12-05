@@ -291,7 +291,8 @@ Options:
                       (comma-separated: kitty, alacritty, wezterm, foot, konsole,
                       iterm2, ghostty, vscode, windows-terminal). Also settable
                       via ZES_TERMINALS. Used by integrate and full modes; with
-                      it, integrate exits non-zero if a terminal failed.
+                      it, integrate exits non-zero if a terminal step reports
+                      a failure.
   --help, -h          Show this help message
 
 Examples:
