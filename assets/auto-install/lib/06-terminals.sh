@@ -12,6 +12,56 @@
 [[ -n "${_ZES_MOD_TERMINALS_LOADED:-}" ]] && return 0
 readonly _ZES_MOD_TERMINALS_LOADED=1
 
+# ── Explicit terminal selection (--terminals / ZES_TERMINALS) ──────────────
+readonly _ZES_SELECTABLE_TERMINALS="kitty alacritty wezterm foot konsole iterm2 ghostty vscode windows-terminal"
+
+# Parse a comma-separated list into TERMINALS_REQUESTED. Unknown names are an
+# error; duplicates are dropped; order is kept.
+_zes_parse_terminals_list() {
+    local raw="$1" item existing
+    local -a items=()
+
+    TERMINALS_REQUESTED=()
+    IFS=',' read -r -a items <<<"$raw"
+
+    for item in "${items[@]}"; do
+        item="${item#"${item%%[![:space:]]*}"}"
+        item="${item%"${item##*[![:space:]]}"}"
+        item="${item,,}"
+        [[ -z "$item" ]] && continue
+
+        case " $_ZES_SELECTABLE_TERMINALS " in
+        *" $item "*) ;;
+        *)
+            print_error "Unknown terminal: $item"
+            echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, }"
+            TERMINALS_REQUESTED=()
+            return 1
+            ;;
+        esac
+
+        for existing in "${TERMINALS_REQUESTED[@]}"; do
+            [[ "$existing" == "$item" ]] && continue 2
+        done
+        TERMINALS_REQUESTED+=("$item")
+    done
+
+    if [[ ${#TERMINALS_REQUESTED[@]} -eq 0 ]]; then
+        print_error "--terminals requires at least one terminal"
+        echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, }"
+        return 1
+    fi
+}
+
+# ZES_TERMINALS is the environment form of --terminals (the flag wins).
+# Only the terminal-configuring modes call this, so a stray value cannot
+# affect update/uninstall/conflicts/--help.
+_zes_load_terminals_from_env() {
+    [[ ${#TERMINALS_REQUESTED[@]} -gt 0 ]] && return 0
+    [[ -z "${ZES_TERMINALS:-}" ]] && return 0
+    _zes_parse_terminals_list "$ZES_TERMINALS"
+}
+
 _zes_call_terminal_handler() {
     local handler="$1"
 
@@ -109,6 +159,26 @@ _zes_configure_terminal_for_os() {
 configure_terminals() {
     # Track only terminals the user actually chose to configure in this run.
     TERMINALS_SELECTED_FOR_CONFIG=()
+
+    # An explicit list replaces detection and the menu: exactly these terminals
+    # are configured, detected or not. Failures are counted so the caller can
+    # exit non-zero (default path is untouched).
+    if [[ ${#TERMINALS_REQUESTED[@]} -gt 0 ]]; then
+        local requested
+        local -a failed_terminals=()
+        print_info "Configuring the requested terminals: ${TERMINALS_REQUESTED[*]}"
+        for requested in "${TERMINALS_REQUESTED[@]}"; do
+            _zes_record_selected_terminal "$requested"
+            if ! _zes_configure_terminal_for_os "$requested"; then
+                failed_terminals+=("$requested")
+            fi
+        done
+        TERMINAL_CONFIG_FAILURES=${#failed_terminals[@]}
+        if [[ $TERMINAL_CONFIG_FAILURES -gt 0 ]]; then
+            print_error "Configuration failed for: ${failed_terminals[*]}"
+        fi
+        return 0
+    fi
 
     if [[ ${#DETECTED_TERMINALS[@]} -eq 0 ]]; then
         print_info "No terminals to configure"

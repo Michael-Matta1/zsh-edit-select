@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Tests for the installer's terminal selection (--terminals / ZES_TERMINALS).
+#
+# Everything runs against a throwaway HOME; no real terminal config is touched.
+# Detection and destructive modes are replaced where a test must not depend on,
+# or change, the machine it runs on.
+# Run: bash assets/tests/test-install-terminals.sh
+
+# shellcheck disable=SC2034
+set -u
+
+TEST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+INSTALLER="$TEST_DIR/../auto-install/install.sh"
+TEST_ROOT="$(mktemp -d)"
+
+unset ZES_TERMINALS XDG_CONFIG_HOME
+
+FAILS=0
+CHECKS=0
+
+pass() { CHECKS=$((CHECKS + 1)); }
+fail() {
+    CHECKS=$((CHECKS + 1))
+    FAILS=$((FAILS + 1))
+    echo "FAIL: $1"
+    [[ -n "${2:-}" ]] && printf '      %s\n' "$2"
+}
+
+assert_eq() { # desc expected actual
+    if [[ "$2" == "$3" ]]; then pass; else fail "$1" "expected [$2], got [$3]"; fi
+}
+
+assert_contains() { # desc haystack needle
+    if [[ "$2" == *"$3"* ]]; then pass; else fail "$1" "[$3] not found in: $2"; fi
+}
+
+assert_file() { # desc path
+    if [[ -f "$2" ]]; then pass; else fail "$1" "missing: $2"; fi
+}
+
+assert_absent() { # desc path
+    if [[ ! -e "$2" ]]; then pass; else fail "$1" "unexpectedly exists: $2"; fi
+}
+
+new_home() {
+    HOME="$(mktemp -d "$TEST_ROOT/home.XXXXXX")"
+    export HOME
+    mkdir -p "$HOME/.config"
+}
+
+kitty_config() { printf '%s' "$HOME/.config/kitty/kitty.conf"; }
+ghostty_config() { printf '%s' "$HOME/.config/ghostty/config"; }
+
+# End-to-end CLI run. Sets OUT and RC.
+run_installer() {
+    OUT="$(bash "$INSTALLER" --local --test-mode "$@" 2>&1 </dev/null)"
+    RC=$?
+}
+
+# Run main with functions replaced, so detection is controlled and
+# destructive modes are never executed. Sets OUT and RC.
+run_stubbed() { # stub_code main_args...
+    local stub="$1"
+    shift
+    # shellcheck disable=SC2016
+    OUT="$(bash -c 'i="$1"; s="$2"; shift 2; source "$i" --local >/dev/null 2>&1; eval "$s"; main --test-mode "$@"' \
+        _ "$INSTALLER" "$stub" "$@" 2>&1 </dev/null)"
+    RC=$?
+}
+
+detect() { printf 'detect_terminals() { DETECTED_TERMINALS=(%s); }' "$*"; }
+
+# Load the installer's modules without running main, with a throwaway HOME so
+# the installer's log file never lands in the real one.
+new_home
+# shellcheck disable=SC1090
+source "$INSTALLER" --local >/dev/null 2>&1 || {
+    echo "FAIL: could not source $INSTALLER"
+    exit 1
+}
+# Replace the installer's own exit trap with the test's cleanup.
+trap 'rm -rf "$TEST_ROOT" "${ZES_INSTALL_TMPDIR:-}"' EXIT
+CREATE_BACKUPS="n"
+
+# ── List parsing ───────────────────────────────────────────────────────────
+_zes_parse_terminals_list " Ghostty , KITTY,ghostty ,," >/dev/null
+assert_eq "trims, lowercases and drops duplicates" "ghostty kitty" "${TERMINALS_REQUESTED[*]}"
+
+out="$(_zes_parse_terminals_list "ghostty,bogus" 2>&1)"
+assert_eq "an unknown terminal is an error" "1" "$?"
+assert_contains "the error names the bad value" "$out" "bogus"
+assert_contains "the error lists the valid values" "$out" "windows-terminal"
+
+_zes_parse_terminals_list "ghostty,bogus" >/dev/null 2>&1
+assert_eq "a failed parse leaves no partial selection" "0" "${#TERMINALS_REQUESTED[@]}"
+
+_zes_parse_terminals_list " , " >/dev/null 2>&1
+assert_eq "an empty list is an error" "1" "$?"
+TERMINALS_REQUESTED=()
+
+# ── Invalid values stop before anything is written ─────────────────────────
+new_home
+run_installer --mode integrate --non-interactive --terminals bogus
+assert_eq "an invalid --terminals value exits 1" "1" "$RC"
+assert_contains "the CLI error names the value" "$OUT" "Unknown terminal: bogus"
+assert_absent "an invalid flag writes no Kitty config" "$HOME/.config/kitty"
+assert_absent "an invalid flag writes no Ghostty config" "$HOME/.config/ghostty"
+
+new_home
+ZES_TERMINALS=bogus run_installer --mode integrate --non-interactive
+assert_eq "an invalid ZES_TERMINALS value exits 1" "1" "$RC"
+assert_contains "the env error names the value" "$OUT" "Unknown terminal: bogus"
+assert_absent "an invalid variable writes no Kitty config" "$HOME/.config/kitty"
+
+new_home
+run_installer --mode integrate --terminals --non-interactive
+assert_eq "a forgotten value exits 1" "1" "$RC"
+assert_contains "a forgotten value is reported" "$OUT" "Unknown terminal: --non-interactive"
+assert_absent "a forgotten value writes nothing" "$HOME/.config/kitty"
+
+# ── Selection ──────────────────────────────────────────────────────────────
+new_home
+run_stubbed "$(detect)" --mode integrate --non-interactive --terminals kitty
+assert_eq "an undetected terminal can be requested" "0" "$RC"
+assert_file "the requested terminal is configured" "$(kitty_config)"
+assert_absent "other terminals are left alone" "$(ghostty_config)"
+
+new_home
+run_stubbed "$(detect)" --mode integrate --non-interactive --terminals=kitty
+assert_eq "--terminals=<list> works" "0" "$RC"
+assert_file "--terminals=<list> configures the terminal" "$(kitty_config)"
+
+new_home
+ZES_TERMINALS=kitty run_stubbed "$(detect)" --mode integrate --non-interactive
+assert_eq "ZES_TERMINALS works" "0" "$RC"
+assert_file "ZES_TERMINALS selects the terminal" "$(kitty_config)"
+
+new_home
+ZES_TERMINALS=kitty run_stubbed "$(detect)" --mode integrate --non-interactive --terminals ghostty
+assert_file "the flag wins over ZES_TERMINALS" "$(ghostty_config)"
+assert_absent "the environment list is not added to the flag" "$(kitty_config)"
+
+new_home
+ZES_TERMINALS="" run_stubbed "$(detect kitty)" --mode integrate --non-interactive
+assert_eq "an empty ZES_TERMINALS keeps the default path" "0" "$RC"
+assert_file "the default path configures detected terminals" "$(kitty_config)"
+
+# ── ZES_TERMINALS is ignored by other modes ────────────────────────────────
+for pair in update:run_plugin_update uninstall:run_uninstall conflicts:run_conflict_check_only \
+    build-agents:run_build_agents_only setup-hooks:run_plugin_hook_action remove-hooks:run_plugin_hook_action; do
+    new_home
+    ZES_TERMINALS=bogus run_stubbed "${pair#*:}() { echo REACHED; }" --mode "${pair%%:*}"
+    assert_eq "--mode ${pair%%:*} ignores ZES_TERMINALS" "0" "$RC"
+    assert_contains "--mode ${pair%%:*} still runs" "$OUT" "REACHED"
+done
+
+new_home
+ZES_TERMINALS=bogus run_installer --help
+assert_eq "--help ignores ZES_TERMINALS" "0" "$RC"
+assert_contains "--help documents the flag" "$OUT" "--terminals <list>"
+
+# ── Idempotent re-run ──────────────────────────────────────────────────────
+new_home
+run_installer --mode integrate --non-interactive --terminals kitty
+assert_eq "the first run exits 0" "0" "$RC"
+first="$(cksum <"$(kitty_config)")"
+run_installer --mode integrate --non-interactive --terminals kitty
+assert_eq "the second run exits 0" "0" "$RC"
+assert_eq "the second run changes nothing" "$first" "$(cksum <"$(kitty_config)")"
+
+echo ""
+if [[ $FAILS -eq 0 ]]; then
+    echo "All $CHECKS checks passed."
+    exit 0
+fi
+echo "$FAILS of $CHECKS checks failed."
+exit 1

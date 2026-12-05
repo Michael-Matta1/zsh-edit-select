@@ -223,6 +223,19 @@ _zes_print_mode_completion() {
 parse_arguments() {
     while [[ $# -gt 0 ]]; do
         case "$1" in
+        --terminals)
+            if [[ $# -lt 2 ]] || [[ -z "$2" ]]; then
+                print_error "--terminals requires a value"
+                echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, } (comma-separated)"
+                exit 1
+            fi
+            _zes_parse_terminals_list "$2" || exit 1
+            shift 2
+            ;;
+        --terminals=*)
+            _zes_parse_terminals_list "${1#--terminals=}" || exit 1
+            shift
+            ;;
         --skip-deps)
             SKIP_DEPS=1
             shift
@@ -274,6 +287,11 @@ Options:
   --non-interactive   Run without user prompts (use defaults)
   --test-mode         Allow running as root (for testing only)
   --mode <name>       Run a specific mode directly
+  --terminals <list>  Configure only these terminals, without the menu
+                      (comma-separated: kitty, alacritty, wezterm, foot, konsole,
+                      iterm2, ghostty, vscode, windows-terminal). Also settable
+                      via ZES_TERMINALS. Used by integrate and full modes; with
+                      it, integrate exits non-zero if a terminal failed.
   --help, -h          Show this help message
 
 Examples:
@@ -320,6 +338,7 @@ EOF
 }
 
 run_full_install() {
+    _zes_load_terminals_from_env || return 1
     print_banner
     echo -e "${CYAN}Starting automated installation...${NC}\n"
 
@@ -379,6 +398,7 @@ run_full_install() {
 }
 
 run_terminal_config_only() {
+    _zes_load_terminals_from_env || return 1
     print_header "Terminal Configuration Mode"
 
     # Init checks
@@ -395,7 +415,7 @@ run_terminal_config_only() {
     detect_terminals
 
     # If no terminals detected, inform user
-    if [[ ${#DETECTED_TERMINALS[@]} -eq 0 ]]; then
+    if [[ ${#DETECTED_TERMINALS[@]} -eq 0 && ${#TERMINALS_REQUESTED[@]} -eq 0 ]]; then
         print_warning "No terminal emulators detected"
         print_info "Please ensure you have a supported terminal installed"
         _zes_print_mode_completion "Terminal configuration mode"
