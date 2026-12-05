@@ -435,6 +435,11 @@ run_terminal_config_only() {
     print_header "Phase 4: Configuration Conflict Detection"
     check_conflicts "post-config"
 
+    # Only an explicit terminal list reports failure through the exit code.
+    if [[ $TERMINAL_CONFIG_FAILURES -gt 0 ]]; then
+        _zes_print_mode_completion "Terminal configuration mode" "error"
+        return 1
+    fi
     _zes_print_mode_completion "Terminal configuration mode"
 }
 

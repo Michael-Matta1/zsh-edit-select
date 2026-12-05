@@ -38,6 +38,10 @@ assert_file() { # desc path
     if [[ -f "$2" ]]; then pass; else fail "$1" "missing: $2"; fi
 }
 
+assert_not_contains() { # desc haystack needle
+    if [[ "$2" != *"$3"* ]]; then pass; else fail "$1" "[$3] unexpectedly found in: $2"; fi
+}
+
 assert_absent() { # desc path
     if [[ ! -e "$2" ]]; then pass; else fail "$1" "unexpectedly exists: $2"; fi
 }
@@ -167,6 +171,50 @@ first="$(cksum <"$(kitty_config)")"
 run_installer --mode integrate --non-interactive --terminals kitty
 assert_eq "the second run exits 0" "0" "$RC"
 assert_eq "the second run changes nothing" "$first" "$(cksum <"$(kitty_config)")"
+
+# ── Exit code: only an explicit list reports a failure ─────────────────────
+# A file where the config directory should be makes the handler fail, as root too.
+break_kitty() { : >"$HOME/.config/kitty"; }
+
+new_home
+break_kitty
+run_installer --mode integrate --non-interactive --terminals kitty
+assert_eq "a failed requested terminal exits 1" "1" "$RC"
+assert_contains "the mode reports the failure" "$OUT" "Terminal configuration mode failed."
+assert_not_contains "no success message precedes the failure" "$OUT" "Terminal configuration mode completed"
+
+new_home
+break_kitty
+ZES_TERMINALS=kitty run_installer --mode integrate --non-interactive
+assert_eq "a failure from ZES_TERMINALS exits 1" "1" "$RC"
+
+new_home
+break_kitty
+run_installer --mode integrate --non-interactive --terminals kitty,ghostty
+assert_eq "one failed terminal of two exits 1" "1" "$RC"
+assert_file "the remaining terminals are still configured" "$(ghostty_config)"
+
+new_home
+break_kitty
+run_stubbed "$(detect kitty)" --mode integrate --non-interactive
+assert_eq "without a list a failure still exits 0" "0" "$RC"
+assert_contains "without a list the mode still completes" "$OUT" "Terminal configuration mode completed"
+assert_not_contains "without a list no mode failure is reported" "$OUT" "Failed to run mode"
+
+new_home
+DETECTED_OS="macos"
+TERMINALS_REQUESTED=(foot)
+TERMINAL_CONFIG_FAILURES=0
+configure_terminals >/dev/null 2>&1
+assert_eq "a terminal that does not apply to the OS is not a failure" "0" "$TERMINAL_CONFIG_FAILURES"
+
+new_home
+break_kitty
+DETECTED_OS="linux"
+TERMINALS_REQUESTED=(kitty)
+configure_terminals >/dev/null 2>&1
+assert_eq "a failure does not abort a full install" "0" "$?"
+TERMINALS_REQUESTED=()
 
 echo ""
 if [[ $FAILS -eq 0 ]]; then
