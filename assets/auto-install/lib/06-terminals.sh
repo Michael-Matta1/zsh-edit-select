@@ -22,7 +22,8 @@ _zes_parse_terminals_list() {
     local -a items=()
 
     TERMINALS_REQUESTED=()
-    IFS=',' read -r -a items <<<"$raw"
+    # A newline separates like a comma; `read` would silently drop later lines.
+    IFS=',' read -r -a items <<<"${raw//$'\n'/,}"
 
     for item in "${items[@]}"; do
         item="${item#"${item%%[![:space:]]*}"}"
@@ -30,15 +31,13 @@ _zes_parse_terminals_list() {
         item="${item,,}"
         [[ -z "$item" ]] && continue
 
-        case " $_ZES_SELECTABLE_TERMINALS " in
-        *" $item "*) ;;
-        *)
+        # A name with a space would match two neighbours in the list.
+        if [[ "$item" == *" "* || " $_ZES_SELECTABLE_TERMINALS " != *" $item "* ]]; then
             print_error "Unknown terminal: $item"
             echo "Valid values: ${_ZES_SELECTABLE_TERMINALS// /, }"
             TERMINALS_REQUESTED=()
             return 1
-            ;;
-        esac
+        fi
 
         for existing in "${TERMINALS_REQUESTED[@]}"; do
             [[ "$existing" == "$item" ]] && continue 2

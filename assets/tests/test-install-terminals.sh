@@ -100,6 +100,15 @@ assert_eq "a failed parse leaves no partial selection" "0" "${#TERMINALS_REQUEST
 
 _zes_parse_terminals_list " , " >/dev/null 2>&1
 assert_eq "an empty list is an error" "1" "$?"
+
+_zes_parse_terminals_list "kitty alacritty" >/dev/null 2>&1
+assert_eq "names separated by a space are not one terminal" "1" "$?"
+
+_zes_parse_terminals_list $'kitty\nbogus' >/dev/null 2>&1
+assert_eq "nothing after a newline is dropped unchecked" "1" "$?"
+
+_zes_parse_terminals_list $'kitty,\nghostty' >/dev/null 2>&1
+assert_eq "a list wrapped over two lines keeps both names" "kitty ghostty" "${TERMINALS_REQUESTED[*]}"
 TERMINALS_REQUESTED=()
 
 # ── Invalid values stop before anything is written ─────────────────────────
