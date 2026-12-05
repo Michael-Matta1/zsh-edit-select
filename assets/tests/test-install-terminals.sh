@@ -235,6 +235,8 @@ assert_eq "a failure does not abort a full install" "0" "$?"
 TERMINALS_REQUESTED=()
 
 # ── Full install: no Kitty offer for a list without kitty ──────────────────
+# The stubs are called by offer_kitty_installation, not from this file.
+# shellcheck disable=SC2329
 kitty_offer() { # requested terminals
     (
         TERMINALS_REQUESTED=("$@")
