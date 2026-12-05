@@ -169,6 +169,11 @@ offer_kitty_installation() {
         return
     fi
 
+    # An explicit terminal list without kitty must not lead to a Kitty offer.
+    if [[ ${#TERMINALS_REQUESTED[@]} -gt 0 && " ${TERMINALS_REQUESTED[*]} " != *" kitty "* ]]; then
+        return
+    fi
+
     # Skip if kitty is already detected
     if command_exists kitty || [[ " ${DETECTED_TERMINALS[*]:-} " =~ " kitty " ]]; then
         return

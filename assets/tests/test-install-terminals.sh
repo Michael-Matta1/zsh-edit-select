@@ -234,6 +234,25 @@ configure_terminals >/dev/null 2>&1
 assert_eq "a failure does not abort a full install" "0" "$?"
 TERMINALS_REQUESTED=()
 
+# ── Full install: no Kitty offer for a list without kitty ──────────────────
+kitty_offer() { # requested terminals
+    (
+        TERMINALS_REQUESTED=("$@")
+        DETECTED_TERMINALS=()
+        NON_INTERACTIVE=0
+        command_exists() { return 1; }
+        ask_yes_no() {
+            echo ASKED
+            return 1
+        }
+        offer_kitty_installation 2>&1
+    )
+}
+
+assert_not_contains "a list without kitty gets no Kitty offer" "$(kitty_offer ghostty)" "ASKED"
+assert_contains "a list with kitty still gets the offer" "$(kitty_offer ghostty kitty)" "ASKED"
+assert_contains "without a list the offer is unchanged" "$(kitty_offer)" "ASKED"
+
 echo ""
 if [[ $FAILS -eq 0 ]]; then
     echo "All $CHECKS checks passed."
