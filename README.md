@@ -425,20 +425,36 @@ The script handles the end-to-end setup process:
 You can customize the installation behavior with command-line flags. To use them, download the script first or
 pass them to bash:
 
-| Option              | Description                                                                  |
-| :------------------ | :--------------------------------------------------------------------------- |
-| `--non-interactive` | Run in headless mode without user prompts (accepts all defaults)             |
-| `--skip-deps`       | Skip installing system dependencies (useful if you manage packages manually) |
-| `--skip-conflicts`  | Skip the configuration conflict detection phase                              |
-| `--skip-verify`     | Skip the post-installation verification tests                                |
-| `--test-mode`       | Allow running as root (for testing only)                                     |
-| `--help`            | Show the help message and exit                                               |
+| Option               | Description                                                                      |
+| :------------------- | :------------------------------------------------------------------------------- |
+| `--non-interactive`  | Run in headless mode without user prompts (accepts all defaults)                 |
+| `--skip-deps`        | Skip installing system dependencies (useful if you manage packages manually)     |
+| `--skip-conflicts`   | Skip the configuration conflict detection phase                                  |
+| `--skip-verify`      | Skip the post-installation verification tests                                    |
+| `--test-mode`        | Allow running as root (for testing only)                                         |
+| `--terminals <list>` | Configure only these terminals, without the terminal menu (also `ZES_TERMINALS`) |
+| `--help`             | Show the help message and exit                                                   |
 
 **Example: Non-interactive installation (CI/CD friendly)**
 
 ```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/Michael-Matta1/zsh-edit-select/main/assets/auto-install/install.sh) --non-interactive
 ```
+
+**Example: Configure only specific terminals**
+
+`--terminals` takes a comma-separated list. Valid names: `kitty`, `alacritty`, `wezterm`, `foot`, `konsole`,
+`iterm2`, `ghostty`, `vscode`, `windows-terminal`. The listed terminals are processed whether or not they are
+detected; ones that do not apply to the OS are skipped. An unknown name stops the installer before any
+configuration is changed.
+
+```bash
+bash install.sh --mode integrate --non-interactive --terminals ghostty,kitty
+```
+
+The environment variable `ZES_TERMINALS` takes the same list; the flag wins. It is only read by the `full` and
+`integrate` modes. With a list, `--mode integrate` exits non-zero if a terminal's configuration step reports a
+failure.
 
 </details>
 
