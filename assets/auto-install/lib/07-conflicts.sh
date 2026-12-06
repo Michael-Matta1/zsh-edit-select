@@ -22,6 +22,12 @@ check_conflicts() {
 
     local terminal_conflicts_status=0
     local terminal_conflicts_partial=0
+    local scope="detected"
+
+    # With an explicit list, the terminals checked are the listed ones.
+    if [[ ${#TERMINALS_REQUESTED[@]} -gt 0 ]]; then
+        scope="listed"
+    fi
 
     print_step "Checking for Zsh keybinding conflicts..."
     check_zsh_conflicts
@@ -84,7 +90,7 @@ check_conflicts() {
     else
         if [[ $terminal_conflicts_partial -eq 1 ]]; then
             print_success "No configuration conflicts detected for checked terminals" "conflicts_check"
-            print_warning "Conflict checks were skipped for one or more detected terminals"
+            print_warning "Conflict checks were skipped for one or more ${scope} terminals"
         else
             print_success "No configuration conflicts detected" "conflicts_check"
         fi
@@ -253,8 +259,16 @@ check_terminal_conflicts() {
     local -a ignored_terminals=()
     local -a manual_terminals=()
     local terminal
+    local -a terminals_to_check=("${DETECTED_TERMINALS[@]}")
+    local scope="detected"
 
-    for terminal in "${DETECTED_TERMINALS[@]}"; do
+    # With an explicit list, check exactly the terminals that were configured.
+    if [[ ${#TERMINALS_REQUESTED[@]} -gt 0 ]]; then
+        terminals_to_check=("${TERMINALS_REQUESTED[@]}")
+        scope="listed"
+    fi
+
+    for terminal in "${terminals_to_check[@]}"; do
         case "$terminal" in
         kitty | alacritty | wezterm | foot | iterm2 | ghostty | vscode | windows-terminal)
             selectable_terminals+=("$terminal")
@@ -283,13 +297,13 @@ check_terminal_conflicts() {
     fi
 
     if [[ ${#selectable_terminals[@]} -eq 0 ]]; then
-        print_info "No supported detected terminals available for conflict detection."
+        print_info "No supported ${scope} terminals available for conflict detection."
         return 0
     fi
 
-    # In non-interactive mode, check every supported detected terminal.
+    # In non-interactive mode, check every supported terminal in scope.
     if [[ $NON_INTERACTIVE -eq 1 ]]; then
-        print_info "Non-interactive mode: checking all supported detected terminals."
+        print_info "Non-interactive mode: checking all supported ${scope} terminals."
         for terminal in "${selectable_terminals[@]}"; do
             _zes_check_terminal_conflicts_with_report "$terminal"
         done
@@ -352,7 +366,7 @@ check_terminal_conflicts() {
         pending_terminals=("${next_pending[@]}")
 
         if [[ ${#pending_terminals[@]} -gt 0 ]]; then
-            if ! ask_yes_no "Would you like to check conflicts for another detected terminal?" "y"; then
+            if ! ask_yes_no "Would you like to check conflicts for another ${scope} terminal?" "y"; then
                 print_info "Skipped terminal conflict checks for:"
                 for terminal in "${pending_terminals[@]}"; do
                     print_substep "$(_zes_conflict_terminal_label "$terminal")"

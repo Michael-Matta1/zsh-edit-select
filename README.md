@@ -445,8 +445,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Michael-Matta1/zsh-edit-sele
 
 `--terminals` takes a comma-separated list. Valid names: `kitty`, `alacritty`, `wezterm`, `foot`, `konsole`,
 `iterm2`, `ghostty`, `vscode`, `windows-terminal`. The listed terminals are processed whether or not they are
-detected; ones that do not apply to the OS are skipped. An unknown name stops the installer before any
-configuration is changed.
+detected; ones that do not apply to the OS are skipped. The conflict check also scans the listed terminals
+instead of the detected ones. An unknown name stops the installer before any configuration is changed.
 
 ```bash
 bash install.sh --mode integrate --non-interactive --terminals ghostty,kitty

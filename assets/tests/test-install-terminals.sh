@@ -313,6 +313,93 @@ assert_not_contains "a list without kitty gets no Kitty offer" "$(kitty_offer gh
 assert_contains "a list with kitty still gets the offer" "$(kitty_offer ghostty kitty)" "ASKED"
 assert_contains "without a list the offer is unchanged" "$(kitty_offer)" "ASKED"
 
+# ── Conflict check: scans the listed terminals ─────────────────────────────
+conflicting_kitty_config() {
+    mkdir -p "$HOME/.config/kitty"
+    printf '%s\n' 'map ctrl+shift+c no_op' >"$(kitty_config)"
+}
+
+new_home
+conflicting_kitty_config
+run_stubbed "$(detect)" --mode integrate --non-interactive --terminals kitty
+assert_eq "a conflict in a listed terminal does not change the exit code" "0" "$RC"
+assert_contains "a listed but undetected terminal is scanned" "$OUT" "potential conflict(s) for Kitty"
+assert_not_contains "no all-clear for a listed terminal with a conflict" "$OUT" "No configuration conflicts detected"
+assert_contains "the notice names the listed terminals as the scope" "$OUT" "checking all supported listed terminals"
+
+new_home
+conflicting_kitty_config
+run_stubbed "$(detect kitty)" --mode integrate --non-interactive
+assert_contains "without a list a detected terminal is still scanned" "$OUT" "potential conflict(s) for Kitty"
+assert_contains "without a list the notice is unchanged" "$OUT" "checking all supported detected terminals"
+
+new_home
+conflicting_kitty_config
+run_stubbed "$(detect kitty ghostty)" --mode integrate --non-interactive --terminals ghostty
+assert_contains "a list scans the listed terminal" "$OUT" "No conflicts found for Ghostty"
+assert_not_contains "a list does not scan unlisted detected terminals" "$OUT" "potential conflict(s) for Kitty"
+
+new_home
+conflicting_kitty_config
+run_stubbed "$(detect)" --mode conflicts --non-interactive --terminals kitty
+assert_contains "--mode conflicts scans the listed terminal" "$OUT" "potential conflict(s) for Kitty"
+
+new_home
+conflicting_kitty_config
+run_stubbed "$(detect)" --mode conflicts --non-interactive
+assert_not_contains "--mode conflicts without a list scans detected terminals only" "$OUT" "potential conflict(s) for Kitty"
+
+scan_output() { # detected terminals, listed terminals
+    (
+        read -r -a DETECTED_TERMINALS <<<"$1"
+        read -r -a TERMINALS_REQUESTED <<<"$2"
+        NON_INTERACTIVE=1
+        check_terminal_conflicts 2>&1
+    )
+}
+
+new_home
+assert_contains "no listed terminal can be scanned" "$(scan_output "" "konsole")" "No supported listed terminals available"
+assert_contains "no detected terminal can be scanned" "$(scan_output "" "")" "No supported detected terminals available"
+
+# The stub is called by check_conflicts, not from this file.
+# shellcheck disable=SC2329
+interactive_summary() { # detected terminals, listed terminals; the user stops after the menu
+    (
+        read -r -a DETECTED_TERMINALS <<<"$1"
+        read -r -a TERMINALS_REQUESTED <<<"$2"
+        NON_INTERACTIVE=0
+        TOTAL_CONFLICTS=0
+        ask_choice() { CHOICE_RESULT=$(($# - 1)); }
+        check_conflicts 2>&1
+    )
+}
+
+new_home
+assert_contains "a stopped scan names the listed terminals" "$(interactive_summary "" "kitty ghostty")" \
+    "skipped for one or more listed terminals"
+assert_contains "a stopped scan names the detected terminals without a list" "$(interactive_summary "kitty ghostty" "")" \
+    "skipped for one or more detected terminals"
+
+# The stubs are called by check_terminal_conflicts, not from this file.
+# shellcheck disable=SC2329
+interactive_prompt() { # detected terminals, listed terminals; the user checks one terminal, then stops
+    (
+        read -r -a DETECTED_TERMINALS <<<"$1"
+        read -r -a TERMINALS_REQUESTED <<<"$2"
+        NON_INTERACTIVE=0
+        TOTAL_CONFLICTS=0
+        ask_choice() { CHOICE_RESULT=1; }
+        ask_yes_no() { echo "PROMPT: $1"; return 1; }
+        check_terminal_conflicts 2>&1
+    )
+}
+
+assert_contains "the follow-up question names the listed terminals" "$(interactive_prompt "" "kitty ghostty")" \
+    "for another listed terminal?"
+assert_contains "the follow-up question names the detected terminals without a list" "$(interactive_prompt "kitty ghostty" "")" \
+    "for another detected terminal?"
+
 echo ""
 if [[ $FAILS -eq 0 ]]; then
     echo "All $CHECKS checks passed."
